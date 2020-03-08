@@ -29,20 +29,35 @@ class Pt:
     def __eq__(self, other): return eq(self.x, other.x) and eq(self.y, other.y)
     def __add__(self, other): return Pt(self.x+other.x, self.y+other.y)
     def __sub__(self, other): return Pt(self.x-other.x, self.y-other.y)
+    def __mul__(self, other): return Pt(self.x*other, self.y*other)
+    def __div__(self, other): return Pt(self.x/other, self.y/other)
     def __repr__(self): return f"p({rnd(self.x)}, {rnd(self.y)})"
     def toJson(self): return {"x": self.x, "y": self.y}
     @classmethod
     def fromJson(cls, js): return cls(js['x'], js['y']) 
 class Circ:
-    def __init__(self, p, r):
+    def __init__(self, p, r, s=0):
         self.p = p
         self.r = r
+        self.s = s
+    def sets(self, s):
+        self.s = s
+        return self
     def __eq__(self, other): return self.p == other.p and eq(self.r, other.r)
     def __repr__(self): return f"c({self.p}, {rnd(self.r)})"
-    def toJson(self): return {"p": self.p.toJson(), "r": self.r}
+    def toJson(self):
+        ret = {"p": self.p.toJson(), "r": self.r}
+        if self.s: ret["s"] = self.s
+        return ret
     @classmethod
-    def fromJson(cls, js): return cls(Pt.fromJson(js['p']), js['r']) 
-LW, RW, TW, BW = WALLS = "LRTB"
+    def fromJson(cls, js): return cls(Pt.fromJson(js['p']), js['r'], js.get('s'))
+WALLS = N, E, S, W = "NESW"
+class Region:
+    def __init__(self, c, anchors):
+        self.c = c              # max circle that can fit
+        self.anchors = anchors  # anchors this is touching (at least 3, going CW)
+    def __eq__(self, other): return self.c == other.c
+    def __repr__(self): return f"r({self.c}, {self.anchors})"
 
 #### #### #### ####
 
@@ -57,27 +72,25 @@ def placeCircle(r, circles):
         c1 = circles[i1]
         # touching wall and circle
         side = touchWC(c1.p.x, c1.r, r) 
-        if (ge(side, 0)): 
+        if (side > -1): 
             places.append(Pt(r, c1.p.y+side))
             places.append(Pt(r, c1.p.y-side))
         side = touchWC(cage-c1.p.x, c1.r, r)
-        if (ge(side, 0)): 
+        if (side > -1): 
             places.append(Pt(cage-r, c1.p.y+side))
             places.append(Pt(cage-r, c1.p.y-side))
         side = touchWC(c1.p.y, c1.r, r) 
-        if (ge(side, 0)): 
+        if (side > -1): 
             places.append(Pt(c1.p.x+side, r))
             places.append(Pt(c1.p.x-side, r))
         side = touchWC(cage-c1.p.y, c1.r, r)
-        if (ge(side, 0)): 
+        if (side > -1): 
             places.append(Pt(c1.p.x+side, cage-r))
             places.append(Pt(c1.p.x-side, cage-r))
         
         for c2 in circles[i1+1:]:
-            ccc = touchCC(c1, c2, r)
-            if (ccc):
-                e = ccc[0]
-                h = ccc[1]
+            e, h = touchCC(c1, c2, r)
+            if (e > -1):
                 angle = atan2(c2.p.y-c1.p.y, c2.p.x-c1.p.x)
                 m = Pt(c1.p.x+e*cos(angle), c1.p.y+e*sin(angle))
                 places.append(Pt(m.x+h*sin(angle), m.y-h*cos(angle)))
@@ -99,14 +112,12 @@ def placeCircle(r, circles):
     # return len(places) ? places[len(places)-1] : Pt(0, 0)
     return random.choice(places) if places else Pt(0, 0)
 
-def touchWC(d, r1, r2):
-    if (lt(r1+2*r2, d)): return -1  # can't reach wall
-    if (eq(r1+2*r2, d)): return 0  # exact fit
-    return sqrt(sq(r1+r2)-sq(d-r2))  # 2 solutions
+
 def touchCC(c1, c2, r):
     d_2 = d2(c1.p, c2.p)
-    if (lt(sq(c1.r+c2.r+2*r), d_2)): return False # can't reach both
-    if (eq(sq(c1.r+c2.r+2*r), d_2)): return [c1.r+r, 0] # exact fit
+    if (lt(sq(c1.r+c2.r+2*r), d_2)): return None # can't reach both
+    if (eq(sq(c1.r+c2.r+2*r), d_2)): # exact fit
+        return Circ((c1.p*c1.r+c2.p*c2.r)/(c1.r+c2.r), r)   # TODO: test
     d = sqrt(d_2)
     e1 = c1.r+r
     e1_2 = sq(e1)
@@ -114,14 +125,98 @@ def touchCC(c1, c2, r):
     e2_2 = sq(e2)
     e = (e1_2-e2_2+d_2)/(2*d)
     h = sqrt(e1_2-sq(e))
-    return (e, h)
+    angle = atan2(c2.p.y-c1.p.y, c2.p.x-c1.p.x) # TODO: avoid angles
+    m = Pt(c1.p.x+e*cos(angle), c1.p.y+e*sin(angle))
+    return Circ(Pt(m.x-h*sin(angle), m.y+h*cos(angle)), r)
+def touchCW(a1, a2, r):
+    c, w, q = a1, a2, 1
+    if isinstance(w, Circ): c, w, q = w, c, -1
+    def helper(d):
+        if (lt(c.r+2*r, d)): return -1  # can't reach wall
+        if (eq(c.r+2*r, d)): return 0  # exact fit
+        return sqrt(sq(c.r+r)-sq(d-r))  # 2 solutions
+    if w == N:
+        side = helper(c.p.y)
+        if (side > -1): return Circ(Pt(c.p.x+side*q, r), r)
+    if w == E:
+        side = helper(cage-c.p.x)
+        if (side > -1): return Circ(Pt(cage-r, c.p.y+side*q), r)
+    if w == S:
+        side = helper(cage-c.p.y)
+        if (side > -1): return Circ(Pt(c.p.x-side*q, cage-r), r)
+    if w == W:
+        side = helper(c.p.x)
+        if (side > -1): return Circ(Pt(r, c.p.y-side*q), r)
+def touchWW(a1, a2, r): print("touchWW")
+def touch2(a1, a2, r):
+    case = isinstance(a1, Circ) + isinstance(a2, Circ)
+    if case == 0: return touchWW(a1, a2, r) 
+    elif case == 1: return touchCW(a1, a2, r)
+    else: return touchCC(a1, a2, r)
+
+def touchCCC(c1, c2, c3):
+    # Find constant of circle #2- cirlce #1
+    K_a = -c1.r**2+c2.r**2+c1.p.x**2-c2.p.x**2+c1.p.y**2-c2.p.y**2
+    # Find constant of circle #3- cirlce #1
+    K_b = -c1.r**2+c3.r**2+c1.p.x**2-c3.p.x**2+c1.p.y**2-c3.p.y**2
+    # Find constants of [x=A_0+A_1*r, y=B_0+B_1*r]
+    D = c1.p.x*(c2.p.y-c3.p.y)+c2.p.x*(c3.p.y-c1.p.y)+c3.p.x*(c1.p.y-c2.p.y)
+    A_0 = (K_a*(c1.p.y-c3.p.y)+K_b*(c2.p.y-c1.p.y))/(2*D)
+    B_0 = -(K_a*(c1.p.x-c3.p.x)+K_b*(c2.p.x-c1.p.x))/(2*D)
+    A_1 = -(c1.r*(c2.p.y-c3.p.y)+c2.r*(c3.p.y-c1.p.y)+c3.r*(c1.p.y-c2.p.y))/D
+    B_1 = (c1.r*(c2.p.x-c3.p.x)+c2.r*(c3.p.x-c1.p.x)+c3.r*(c1.p.x-c2.p.x))/D
+    # Find constants of C_0 + 2*C_1*r + C_2**2 = 0
+    C_0 = A_0**2-2*A_0*c1.p.x+B_0**2-2*B_0*c1.p.y-c1.r**2+c1.p.x**2+c1.p.y**2
+    C_1 = A_0*A_1-A_1*c1.p.x+B_0*B_1-B_1*c1.p.y-c1.r
+    C_2 = A_1**2+B_1**2-1
+    # Solve for r
+    if C_1**2-C_0*C_2 < 0: return None
+    r = (-sqrt(C_1**2-C_0*C_2)-C_1)/C_2
+    if r < 0: return None
+    # Solve for [x,y]
+    x = A_0+A_1*r
+    y = B_0+B_1*r
+    return Circ(Pt(x, y), r)
+def touchCCW(c1, c2, w):
+    if not isinstance(c1, Circ): c1, c2, w = c2, w, c1
+    elif not isinstance(c2, Circ): c1, c2, w = w, c1, c2
+    
+    # helper assumes using y=0 line (N)
+    # def helper(c1, c2):
+    dx = c2.p.x - c1.p.x
+    print(f"dx : {dx}")
+    A = 1/(c1.r+c1.p.y) + 1/(c2.r+c2.p.y)
+    B = 2*dx/(c2.r+c2.p.y)
+    C = (c1.p.y**2-c1.r**2)/(c1.r+c1.p.y) - (dx**2+c2.p.y**2-c2.r**2)/(c2.r+c2.p.y)
+    disc = B**2-4*A*C
+    print(f"A : {A}")
+    print(f"B : {B}")
+    print(f"C : {C}")
+    print(f"disc : {disc}")
+    if disc < 0: return None
+    x = (-B-sqrt(disc))/(2*A)
+    print(f"x : {x}")
+    r = (x**2+c1.p.y**2-c1.r**2)/(2*(c1.r+c1.p.y))
+    # r = ((x-dx)**2+c1.p.y**2-c2.r**2)/(2*(c2.r+c2.p.y))
+    return Circ(Pt(c1.p.x+x, r), r)
+    # return helper(c1, c2)
+
+
+def touchCWW(c1, c2, c3): print("touchCWW")
+def touchWWW(c1, c2, c3): print("touchWWW")
+def touch3(a1, a2, a3):
+    case = isinstance(a1, Circ) + isinstance(a2, Circ) + isinstance(a3, Circ)
+    if case == 0: return touchWWW(a1, a2, a3) 
+    elif case == 1: return touchCWW(a1, a2, a3)
+    elif case == 2: return touchCCW(a1, a2, a3)
+    else: return touchCCC(a1, a2, a3)
 
 def build():
     circles = []
     R = 101
     S = 13
     
-    # circles.append(Circ(Pt(cage/2, cage/2), cage/4))
+    circles.append(Circ(Pt(cage/2, cage/2), cage/4))
     
     for i in range(400):
         r = R*S/(S+i)
@@ -133,13 +228,80 @@ def build():
         circles.append(c)
     return circles
 
+def build2():
+    circles = []
+    regions = []
+
+    def xy(): return random.random()*cage#/2+cage/4
+    def r1(): return random.random()*cage/12+cage/12
+    def r2(): return cage/2-random.random()*cage/12
+    def c(): return Circ(Pt(xy(), xy()), r1())
+    # circles.append(c())
+    # circles.append(c())
+    # circles.append(c())
+
+    SW = Circ(Pt(0, cage), r2())
+    NW = Circ(Pt(0, 0), r2())
+    NE = Circ(Pt(cage, 0), r2())
+    SE = Circ(Pt(cage, cage), r2())
+
+    c1 = Circ(Pt(cage-cage/4, cage/2), cage/6)
+    c2 = Circ(Pt(cage/4, cage/3), cage/8)
+    # circles += [SW, NW, NE]
+    # anchors = [SW, NW, NE]
+    # circles += [SE, SW]#, NW, NE]
+    # anchors = [SE, SW, N]
+    circles += [c1, c2]
+    anchors = [c1, c2, N]
+
+    c = touch3(*anchors)
+    print(f"c : {c}")
+    if c:
+        reg = Region(c, anchors)
+        circles.append(c.sets(3))
+
+        # r = r1()
+        # print(f"r : {r}")
+
+        # if eq(r, reg.c.r): circles.append(reg.c)
+        # if lt(r, reg.c.r):
+        #     L = len(reg.anchors)
+        #     for i in range(L):
+        #         a1 = reg.anchors[i]
+        #         a2 = reg.anchors[(i+1)%L]
+        #         c = touch2(a1, a2, r)
+        #         print(f"c : {c}")
+        #         if c: circles.append(c.sets(4))
+
+
+    # circles.append(Circ(Pt(0, 0), 100, 2))
+
+    # regions.append(Region(Circ(Pt(cage/2, cage/2), cage/2), WALLS))
+    # reg = regions[0]
+    # r = r()
+    # if eq(r, reg.c.r): circles.append(reg.c)
+    # if lt(r, reg.c.r):
+    #     L = len(reg.anchors)
+    #     for i in range(L):
+    #         a1 = reg.anchors[i]
+    #         a2 = reg.anchors[(i+1)%L]
+    #         print(f"a1 : {a1}")
+    #         print(f"a2 : {a2}")
+
+    return circles
+
+
 #### #### #### ####
 
 if __name__ == "__main__":
     filename = "output/img"
-    circles = build()
+    circles = build2()
+    print(f"circles : {circles}")
     with open(f"{filename}.json", 'w') as f:
-        data = {"cage": cage, "circles": [c.toJson() for c in circles]}
+        data = {
+            "cage": cage, 
+            "circles": [c.toJson() for c in circles]
+        }
         json.dump(data, f)
     os.system(f"./draw.py {filename}")
 
