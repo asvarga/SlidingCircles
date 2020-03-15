@@ -183,22 +183,18 @@ def touchCCW(c1, c2, w):
     
     # helper assumes using y=0 line (N)
     # def helper(c1, c2):
-    dx = c2.p.x - c1.p.x
-    print(f"dx : {dx}")
-    A = 1/(c1.r+c1.p.y) + 1/(c2.r+c2.p.y)
-    B = 2*dx/(c2.r+c2.p.y)
-    C = (c1.p.y**2-c1.r**2)/(c1.r+c1.p.y) - (dx**2+c2.p.y**2-c2.r**2)/(c2.r+c2.p.y)
+    dx = c1.p.x - c2.p.x
+    ry1 = (c1.r+c1.p.y)
+    ry2 = (c2.r+c2.p.y)
+    A = 1/ry2 - 1/ry1
+    B = 2*dx/ry1
+    C = (c2.p.y**2-c2.r**2)/ry2 - (dx**2+c1.p.y**2-c1.r**2)/ry1
     disc = B**2-4*A*C
-    print(f"A : {A}")
-    print(f"B : {B}")
-    print(f"C : {C}")
-    print(f"disc : {disc}")
     if disc < 0: return None
-    x = (-B-sqrt(disc))/(2*A)
-    print(f"x : {x}")
-    r = (x**2+c1.p.y**2-c1.r**2)/(2*(c1.r+c1.p.y))
-    # r = ((x-dx)**2+c1.p.y**2-c2.r**2)/(2*(c2.r+c2.p.y))
-    return Circ(Pt(c1.p.x+x, r), r)
+    x = (-B+sqrt(disc))/(2*A)
+    r = ((dx-x)**2+c1.p.y**2-c1.r**2)/(2*ry1)
+    # rr = (x**2+c2.p.y**2-c2.r**2)/(2*ry2)
+    return Circ(Pt(c2.p.x+x, r), r)
     # return helper(c1, c2)
 
 
@@ -245,8 +241,8 @@ def build2():
     NE = Circ(Pt(cage, 0), r2())
     SE = Circ(Pt(cage, cage), r2())
 
-    c1 = Circ(Pt(cage-cage/4, cage/2), cage/6)
-    c2 = Circ(Pt(cage/4, cage/3), cage/8)
+    c1 = Circ(Pt(cage*0.75, cage*0.5), cage*0.2)
+    c2 = Circ(Pt(cage*0.25, cage*0.4), cage*0.1)
     # circles += [SW, NW, NE]
     # anchors = [SW, NW, NE]
     # circles += [SE, SW]#, NW, NE]
