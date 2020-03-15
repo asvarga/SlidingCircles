@@ -182,20 +182,39 @@ def touchCCW(c1, c2, w):
     elif not isinstance(c2, Circ): c1, c2, w = w, c1, c2
     
     # helper assumes using y=0 line (N)
-    # def helper(c1, c2):
-    dx = c1.p.x - c2.p.x
-    ry1 = (c1.r+c1.p.y)
-    ry2 = (c2.r+c2.p.y)
-    A = 1/ry2 - 1/ry1
-    B = 2*dx/ry1
-    C = (c2.p.y**2-c2.r**2)/ry2 - (dx**2+c1.p.y**2-c1.r**2)/ry1
-    disc = B**2-4*A*C
-    if disc < 0: return None
-    x = (-B+sqrt(disc))/(2*A)
-    r = ((dx-x)**2+c1.p.y**2-c1.r**2)/(2*ry1)
-    # rr = (x**2+c2.p.y**2-c2.r**2)/(2*ry2)
-    return Circ(Pt(c2.p.x+x, r), r)
-    # return helper(c1, c2)
+    def helper(c1, c2):
+        dx = c1.p.x - c2.p.x
+        ry1 = (c1.r+c1.p.y)
+        ry2 = (c2.r+c2.p.y)
+        A = 1/ry2 - 1/ry1
+        B = 2*dx/ry1
+        C = (c2.p.y**2-c2.r**2)/ry2 - (dx**2+c1.p.y**2-c1.r**2)/ry1
+        x = 0
+        if A == 0:  # linear
+            x = -C/B
+        else:       # quadratic
+            disc = B**2-4*A*C
+            if disc < 0: return None
+            x = (-B+sqrt(disc))/(2*A)
+        r = ((dx-x)**2+c1.p.y**2-c1.r**2)/(2*ry1)
+        # rr = (x**2+c2.p.y**2-c2.r**2)/(2*ry2)
+        return Circ(Pt(c2.p.x+x, r), r)
+    if w == N: return helper(c1, c2)
+    elif w == S:
+        c1 = Circ(Pt(cage-c1.p.x, cage-c1.p.y), c1.r)
+        c2 = Circ(Pt(cage-c2.p.x, cage-c2.p.y), c2.r)
+        c = helper(c1, c2)
+        return Circ(Pt(cage-c.p.x, cage-c.p.y), c.r)
+    elif w == E:
+        c1 = Circ(Pt(cage-c1.p.y, c1.p.x), c1.r)
+        c2 = Circ(Pt(cage-c2.p.y, c2.p.x), c2.r)
+        c = helper(c1, c2)
+        return Circ(Pt(c.p.y, cage-c.p.x), c.r)
+    elif w == W:
+        c1 = Circ(Pt(c1.p.y, cage-c1.p.x), c1.r)
+        c2 = Circ(Pt(c2.p.y, cage-c2.p.x), c2.r)
+        c = helper(c1, c2)
+        return Circ(Pt(cage-c.p.y, c.p.x), c.r)
 
 
 def touchCWW(c1, c2, c3): print("touchCWW")
@@ -241,8 +260,8 @@ def build2():
     NE = Circ(Pt(cage, 0), r2())
     SE = Circ(Pt(cage, cage), r2())
 
-    c1 = Circ(Pt(cage*0.75, cage*0.5), cage*0.2)
-    c2 = Circ(Pt(cage*0.25, cage*0.4), cage*0.1)
+    c1 = Circ(Pt(cage*0.75, cage*0.8), cage*0.2)
+    c2 = Circ(Pt(cage*0.25, cage*0.2), cage*0.1)
     # circles += [SW, NW, NE]
     # anchors = [SW, NW, NE]
     # circles += [SE, SW]#, NW, NE]
@@ -250,11 +269,16 @@ def build2():
     circles += [c1, c2]
     anchors = [c1, c2, N]
 
-    c = touch3(*anchors)
-    print(f"c : {c}")
-    if c:
-        reg = Region(c, anchors)
-        circles.append(c.sets(3))
+    # c = touch3(*anchors)
+    # print(f"c : {c}")
+    # if c:
+    #     reg = Region(c, anchors)
+    #     circles.append(c.sets(3))
+
+    circles.append(touch3(c1, c2, N).sets(3))
+    circles.append(touch3(c2, c1, S).sets(3))
+    circles.append(touch3(c2, c1, E).sets(3))
+    circles.append(touch3(c1, c2, W).sets(3))
 
         # r = r1()
         # print(f"r : {r}")
