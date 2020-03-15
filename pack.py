@@ -215,10 +215,35 @@ def touchCCW(c1, c2, w):
         c2 = Circ(Pt(c2.p.y, cage-c2.p.x), c2.r)
         c = helper(c1, c2)
         return Circ(Pt(cage-c.p.y, c.p.x), c.r)
+def touchCWW(c, w1, w2):
+    if isinstance(w1, Circ): c, w1, w2 = w1, w2, c
+    elif isinstance(w2, Circ): c, w1, w2 = w2, c, w1
+
+    # helper assumes w1, w2 = W, N; returns radius
+    def helper(c, inner=True):
+        A = 1
+        B = -2*(c.p.x+c.p.y+c.r)
+        C = c.p.x**2+c.p.y**2-c.r**2
+        disc = B**2-4*A*C
+        if disc < 0: return None
+        sign = -1 if inner else 1
+        return (-B+sign*sqrt(disc))/(2*A)
+    if set([w1, w2]) == set([W, N]):
+        r = helper(c, w1==W)
+        return Circ(Pt(r, r), r)
+    elif set([w1, w2]) == set([E, S]):
+        r = helper(Circ(Pt(cage-c.p.x, cage-c.p.y), c.r), w1==E)
+        return Circ(Pt(cage-r, cage-r), r)
+    elif set([w1, w2]) == set([N, E]):
+        r = helper(Circ(Pt(c.p.y, cage-c.p.x), c.r), w1==N)
+        return Circ(Pt(cage-r, r), r)
+    elif set([w1, w2]) == set([S, W]):
+        r = helper(Circ(Pt(cage-c.p.y, c.p.x), c.r), w1==S)
+        return Circ(Pt(r, cage-r), r)
 
 
-def touchCWW(c1, c2, c3): print("touchCWW")
-def touchWWW(c1, c2, c3): print("touchWWW")
+    print("touchCWW")
+def touchWWW(c1, c2, c3): return Circ(Pt(cage/2, cage/2), cage/2)
 def touch3(a1, a2, a3):
     case = isinstance(a1, Circ) + isinstance(a2, Circ) + isinstance(a3, Circ)
     if case == 0: return touchWWW(a1, a2, a3) 
@@ -274,11 +299,19 @@ def build2():
     # if c:
     #     reg = Region(c, anchors)
     #     circles.append(c.sets(3))
+    
+    circles.append(touch3(N, E, S).sets(1))
 
     circles.append(touch3(c1, c2, N).sets(3))
     circles.append(touch3(c2, c1, S).sets(3))
     circles.append(touch3(c2, c1, E).sets(3))
     circles.append(touch3(c1, c2, W).sets(3))
+
+    circles.append(touch3(c2, W, N).sets(2))
+    circles.append(touch3(c2, E, S).sets(2))
+    circles.append(touch3(c2, N, E).sets(2))
+    circles.append(touch3(c2, S, W).sets(2))
+
 
         # r = r1()
         # print(f"r : {r}")
