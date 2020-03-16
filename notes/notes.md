@@ -12,6 +12,12 @@
     - make a puzzle :)
 
 
+## FIX
+
+- any region a new circle touches/overlaps should be split, not just the chosen one
+- merge equivalent regions
+
+
 
 ## OLD CODE
 

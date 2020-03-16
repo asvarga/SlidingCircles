@@ -9,8 +9,8 @@ import json
 
 cage = 750
 
-TOL = 1/1000/1000
-def eq(x, y): return abs(x-y) < TOL
+TOL = 1000*1000
+def eq(x, y): return abs(x-y) < 1/TOL
 def ne(x, y): return not eq(x, y)
 def gt(x, y): return x > y and ne(x, y)
 def ge(x, y): return x > y or eq(x, y)
@@ -20,7 +20,7 @@ def zero(x): return eq(x, 0)
 def one(x): return eq(x, 1)
 def sq(x): return x*x
 def d2(p1, p2): return (p1-p2).mag2()
-def rnd(x): return round(x*1000)/1000
+def rnd(x, prec=TOL): return round(x*prec)/prec
 def overlap(c1, c2): return lt(d2(c1.p, c2.p), sq(c1.r + c2.r))
 
 class Pt:
@@ -34,7 +34,8 @@ class Pt:
     def __sub__(self, other): return Pt(self.x-other.x, self.y-other.y)
     def __mul__(self, other): return Pt(self.x*other, self.y*other)
     def __truediv__(self, other): return Pt(self.x/other, self.y/other)
-    def __repr__(self): return f"p({rnd(self.x)}, {rnd(self.y)})"
+    def __repr__(self): return f"p({rnd(self.x, 1000)}, {rnd(self.y, 1000)})"
+    def __hash__(self): return hash((rnd(self.x), rnd(self.y)))
     def toJson(self): return {"x": self.x, "y": self.y}
     @classmethod
     def fromJson(cls, js): return cls(js['x'], js['y']) 
@@ -47,22 +48,23 @@ class Circ:
         self.s = s
         return self
     def __eq__(self, other): return self.p == other.p and eq(self.r, other.r)
-    def __repr__(self): return f"c({self.p}, {rnd(self.r)})"
+    def __repr__(self): return f"c({self.p}, {rnd(self.r, 1000)})"
     def toJson(self):
         ret = {"p": self.p.toJson(), "r": self.r}
         if self.s: ret["s"] = self.s
         return ret
-    def __hash__(self): return hash((self.p.x, self.p.y, self.r))
+    def __hash__(self): return hash((self.p, rnd(self.r)))
     @classmethod
     def fromJson(cls, js): return cls(Pt.fromJson(js['p']), js['r'], js.get('s'))
 WALLS = N, E, S, W = "NESW"
 class Region:
     def __init__(self, c, anchors):
         self.c = c              # max circle that can fit
-        self.anchors = anchors  # anchors this is touching (at least 3, going CW)
+        self.anchors = tuple(anchors)  # anchors this is touching (at least 3, going CW)
     def __eq__(self, other): return self.c == other.c
     def __repr__(self): return f"r({self.c}, {self.anchors})"
-    def __hash__(self): return hash(self.c)    # only use circle
+    def __hash__(self): return hash((self.c, self.anchors))
+    # def __hash__(self): return hash(self.c)    # only use circle
 class Solution(Exception):
     def __init__(self, value=None): self.value = value
 
@@ -142,6 +144,7 @@ def touchCCC(c1, c2, c3):
     y = B_0+B_1*r
     return Circ(Pt(x, y), r)
 def touchCCW(c1, c2, w):
+    # print(f"(c1, c2, w) : {(c1, c2, w)}")
     if not isinstance(c1, Circ): c1, c2, w = c2, w, c1
     elif not isinstance(c2, Circ): c1, c2, w = w, c1, c2
     
@@ -169,12 +172,12 @@ def touchCCW(c1, c2, w):
         c2 = Circ(Pt(cage-c2.p.x, cage-c2.p.y), c2.r)
         c = helper(c1, c2)
         return Circ(Pt(cage-c.p.x, cage-c.p.y), c.r)
-    elif w == E:
+    elif w == W:
         c1 = Circ(Pt(cage-c1.p.y, c1.p.x), c1.r)
         c2 = Circ(Pt(cage-c2.p.y, c2.p.x), c2.r)
         c = helper(c1, c2)
         return Circ(Pt(c.p.y, cage-c.p.x), c.r)
-    elif w == W:
+    elif w == E:
         c1 = Circ(Pt(c1.p.y, cage-c1.p.x), c1.r)
         c2 = Circ(Pt(c2.p.y, cage-c2.p.x), c2.r)
         c = helper(c1, c2)
@@ -219,7 +222,7 @@ SEARCH = 1
 EXHAUST = 2
 
 def build(radii=None):
-    radii = None or [cage/6]*10
+    radii = None or [cage/6]*3
     circles = set()
     regions = set()
 
@@ -244,6 +247,8 @@ def build(radii=None):
             if eq(r, reg.c.r): circles.add(reg.c)
             if lt(r, reg.c.r):
                 L = len(reg.anchors)
+                regions.remove(reg)
+                # print(f"reg : {reg}")
                 for i in range(L):
                     a1 = reg.anchors[i]
                     a2 = reg.anchors[(i+1)%L]
@@ -261,6 +266,7 @@ def build(radii=None):
                         # if mode==ONESHOT: raise Solution
                         regions.difference_update(addRegs)
                         circles.remove(c)
+                regions.add(reg)
                 # if mode==ONESHOT: raise Solution
         if mode==ONESHOT: raise Solution
         radii.append(r)
