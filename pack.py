@@ -138,8 +138,9 @@ def touchCCC(c1, c2, c3):
     C_2 = A_1**2+B_1**2-1
     # Solve for r
     if C_1**2-C_0*C_2 < 0: return None
-    if C_2 == 0: return None
-    r = (-sqrt(C_1**2-C_0*C_2)-C_1)/C_2
+    r = 0
+    if C_2 == 0: r = -C_0/C_1/2
+    else: r = (-sqrt(C_1**2-C_0*C_2)-C_1)/C_2 
     if r < 0: return None
     # Solve for [x,y]
     x = A_0+A_1*r
@@ -249,6 +250,8 @@ def build(radii=None):
     reg = Region(c, WALLS)  # central region touching all 4 walls
     addReg(reg, regions)
 
+    save = []
+
     def helper(fuel=None):
         # raise Solution
         if not radii: raise Solution # found! poor man's continuation
@@ -264,6 +267,9 @@ def build(radii=None):
                     c = touch2(a1, a2, r)
                     if legal(c): addReg(Region(c, [a1, a2]), options)
         for c, opt in options.items():
+
+            # view = c.p.x > 708
+            # if view: print(f"opt : {opt}")
             regCopy = copy(regions)
             L = len(opt.anchors)
             for i in range(L):
@@ -271,17 +277,34 @@ def build(radii=None):
                 a2 = opt.anchors[(i+1)%L]
                 c2 = touch3(a1, a2, c) # why don't we need the other order?
                 if legal(c2): addReg(Region(c2, [a1, a2, c]), regions) 
-                c2 = touch3(a2, a1, c) # why don't we need the other order?
-                if legal(c2): addReg(Region(c2, [a2, a1, c]), regions)            
+                # c2 = touch3(a2, a1, c) # why don't we need the other order?
+                # if legal(c2): addReg(Region(c2, [a2, a1, c]), regions)            
             for reg in regCopy.values():
                 if overlap(c, reg.c):
+                    # if view: print(f"reg : {reg}")
                     remReg(reg, regions)
                     L = len(reg.anchors)
+                    # if view: print(f"L : {L}")
                     for i in range(L):
+                        # view2 = view and (i==2)
                         a1 = reg.anchors[i]
                         a2 = reg.anchors[(i+1)%L]
+                        # if view2: print("start")
                         c2 = touch3(a1, a2, c)
-                        if legal(c2): addReg(Region(c2, [a1, a2, c]), regions)
+                        # if view2: print("end")
+                        # if view2: 
+                        #     # save.append(a1)
+                        #     # save.append(a2)
+                        #     # save.append(c)
+                        #     save.append(c2)
+                        #     print(f"i : {i}")
+                        #     print(f"a1 : {a1}")
+                        #     print(f"a2 : {a2}")
+                        #     print(f"c : {c}")
+                        #     print(f"c2 : {c2}")
+                        if legal(c2): 
+                            # if view2: print("legal")
+                            addReg(Region(c2, [a1, a2, c]), regions)
             circles.add(c)
             helper(fuel)
             # if fuel: raise Solution
@@ -298,7 +321,12 @@ def build(radii=None):
     try: helper([1])
     except Solution: pass # found!
     # except ZeroDivisionError: pass
-    return [c.sets(0) for c in circles] + [r.c.sets(1) for r in regions.values()]
+
+    # for r in regions.values():
+    #     if r.c.r < cage/10:
+    #         print(r)
+
+    return [c.sets(0) for c in circles] + [r.c.sets(1) for r in regions.values()] + [c.sets(2) for c in save]
     
 
 
@@ -311,7 +339,9 @@ if __name__ == "__main__":
     # radii = [cage/14]*50       # oops gotta do outer circles
     # radii = [sqrt(i)*(cage/18.5901) for i in range(1,14) if i != 2]   # 89/91 points
     # random.shuffle(radii)
-    radii = (lambda r, s, c: [r*s/(s+i) for i in range(c, 0, -1)])(117, 13, 1000)
+    radii = (lambda r, s, c: [r*s/(s+i) for i in range(c, 0, -1)])(117, 13, 100)
+    # radii = [cage/4]*2+[cage/18]*20
+    # radii.reverse()
 
     # print(f"radii : {radii}")
     circles = build(radii)
