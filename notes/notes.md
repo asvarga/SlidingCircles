@@ -2,22 +2,17 @@
 
 ## TODO
 
-- start algo with just the single region from touchWWW
-- implement no-back-track search to place circles while maintaining regions
-    - reproduce original images but faster
-    - try the 13 puzzle for fun
-- implement back-tracking search
-    - try the 13 puzzle again
-- find all solutions
-    - make a puzzle :)
+- reproduce original images but faster
+- solve 13 puzzle (currently 89/91)
+- from some solution, find all reachable solutions
+    - make a sliding circle puzzle :)
 
+- perfffff
 
 ## FIX
 
-- any region a new circle touches/overlaps should be split, not just the chosen one
-- merge equivalent regions
-
-
+- something is wrong with restoring the copied regions
+- use outer touches (ex: with small circles in a corner)
 
 ## OLD CODE
 
@@ -142,4 +137,34 @@ def placeCircle(r, circles):
     # return len(places) ? places[0] : Pt(0, 0)
     # return len(places) ? places[len(places)-1] : Pt(0, 0)
     return random.choice(places) if places else Pt(0, 0)
+```
+
+
+```python
+        # for reg in list(regions): # copied
+        #     if eq(r, reg.c.r): circles.add(reg.c)
+        #     if lt(r, reg.c.r):
+        #         L = len(reg.anchors)
+        #         regions.remove(reg)
+        #         # print(f"reg : {reg}")
+        #         for i in range(L):
+        #             a1 = reg.anchors[i]
+        #             a2 = reg.anchors[(i+1)%L]
+        #             c = touch2(a1, a2, r)
+        #             if legal(c):
+        #                 circles.add(c)
+        #                 addRegs = set()
+        #                 for j in range(L):
+        #                     b1 = reg.anchors[j]
+        #                     b2 = reg.anchors[(j+1)%L]
+        #                     c2 = touch3(b1, b2, c)
+        #                     if legal(c2): addRegs.add(Region(c2, [b1, b2, c]))
+        #                 regions.update(addRegs)
+        #                 helper(mode)
+        #                 # if mode==ONESHOT: raise Solution
+        #                 regions.difference_update(addRegs)
+        #                 circles.remove(c)
+        #         regions.add(reg)
+        #         # if mode==ONESHOT: raise Solution
+
 ```

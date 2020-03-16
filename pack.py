@@ -1,6 +1,7 @@
 #! /usr/local/bin/pypy3
 
-from math import sqrt, atan2, sin, cos
+from math import sqrt, atan2, sin, cos, pi
+from copy import copy
 import random
 import os
 import json
@@ -63,8 +64,8 @@ class Region:
         self.anchors = tuple(anchors)  # anchors this is touching (at least 3, going CW)
     def __eq__(self, other): return self.c == other.c
     def __repr__(self): return f"r({self.c}, {self.anchors})"
-    def __hash__(self): return hash((self.c, self.anchors))
-    # def __hash__(self): return hash(self.c)    # only use circle
+    # def __hash__(self): return hash((self.c, self.anchors))
+    def __hash__(self): return hash(self.c)    # only use circle
 class Solution(Exception):
     def __init__(self, value=None): self.value = value
 
@@ -137,6 +138,7 @@ def touchCCC(c1, c2, c3):
     C_2 = A_1**2+B_1**2-1
     # Solve for r
     if C_1**2-C_0*C_2 < 0: return None
+    if C_2 == 0: return None
     r = (-sqrt(C_1**2-C_0*C_2)-C_1)/C_2
     if r < 0: return None
     # Solve for [x,y]
@@ -215,16 +217,15 @@ def touch3(a1, a2, a3):
     elif case == 2: return touchCCW(a1, a2, a3)
     else: return touchCCC(a1, a2, a3)
 
+ANGLE = { N: -pi/2, E: 0.0, S: pi/2, W: pi }
+def angleTo(c, a): return atan2(a.p.y-c.p.y, a.p.x-c.p.x) if isinstance(a, Circ) else ANGLE[a] 
+
 #### #### #### ####
 
-ONESHOT = 0
-SEARCH = 1
-EXHAUST = 2
-
 def build(radii=None):
-    radii = None or [cage/6]*3
+    radii = radii or []
     circles = set()
-    regions = set()
+    regions = {}    # Circ |-> Region
 
     def legal(c):
         if not c: return False
@@ -234,60 +235,82 @@ def build(radii=None):
             # check circles
             if overlap(c, c2): return False
         return True
+    def addReg(reg):
+        if reg.c in regions:
+            anchors = list(set(reg.anchors)|set(regions[reg.c].anchors))
+            anchors.sort(key=(lambda a: angleTo(reg.c, a)))
+            regions[reg.c] = Region(reg.c, anchors)
+        else:
+            regions[reg.c] = reg       
+    def remReg(reg):
+        del regions[reg.c]
 
     c = Circ(Pt(cage/2, cage/2), cage/2)
     reg = Region(c, WALLS)  # central region touching all 4 walls
-    regions.add(reg)
+    addReg(reg)
 
-    def helper(mode=SEARCH):
+    def helper(fuel=None):
         # raise Solution
         if not radii: raise Solution # found! poor man's continuation
         r = radii.pop()
-        for reg in list(regions): # copied
-            if eq(r, reg.c.r): circles.add(reg.c)
+        options = set()
+        for reg in regions.values():
+            if eq(r, reg.c.r): options.add(reg.c)
             if lt(r, reg.c.r):
                 L = len(reg.anchors)
-                regions.remove(reg)
-                # print(f"reg : {reg}")
                 for i in range(L):
                     a1 = reg.anchors[i]
                     a2 = reg.anchors[(i+1)%L]
                     c = touch2(a1, a2, r)
-                    if legal(c):
-                        circles.add(c)
-                        addRegs = set()
-                        for j in range(L):
-                            b1 = reg.anchors[j]
-                            b2 = reg.anchors[(j+1)%L]
-                            c2 = touch3(b1, b2, c)
-                            if legal(c2): addRegs.add(Region(c2, [b1, b2, c]))
-                        regions.update(addRegs)
-                        helper(mode)
-                        # if mode==ONESHOT: raise Solution
-                        regions.difference_update(addRegs)
-                        circles.remove(c)
-                regions.add(reg)
-                # if mode==ONESHOT: raise Solution
-        if mode==ONESHOT: raise Solution
+                    if legal(c): options.add(c)
+        for c in options:
+            regCopy = copy(regions)
+            for reg in regCopy.values():
+                if overlap(c, reg.c):
+                    remReg(reg)
+                    L = len(reg.anchors)
+                    for i in range(L):
+                        a1 = reg.anchors[i]
+                        a2 = reg.anchors[(i+1)%L]
+                        c2 = touch3(a1, a2, c)
+                        if legal(c2): addReg(Region(c2, [a1, a2, c]))
+            circles.add(c)
+            helper(fuel)
+            # if maxFails: raise Solution
+            circles.remove(c)
+            regions.clear()
+            regions.update(regCopy)
+
+        # fails = fails + 1
+        if fuel: 
+            fuel[0] -= 1
+            if not fuel[0]: raise Solution
         radii.append(r)
 
-    try: helper(ONESHOT)
-    except Solution:  # found!
-        # return [r.c.sets(3) for r in regions] + [c.sets(0) for c in circles]
-        pass
+    try: helper([1])
+    except Solution: pass # found!
     # except ZeroDivisionError: pass
-    return [r.c.sets(1) for r in regions] + [c.sets(0) for c in circles]
-    
-    # return []
+    return [r.c.sets(1) for r in regions.values()] + [c.sets(0) for c in circles]
     
 
 
 #### #### #### ####
 
 if __name__ == "__main__":
-    filename = "output/img"
-    circles = build()
+
+    # radii = [cage/10]*25
+    # radii = [cage/12]*25        # oops gotta do outer circles
+    # radii = [sqrt(i)*(cage/18.5901) for i in range(1,14) if i != 2]   # 89/91 points
+    # random.shuffle(radii)
+    R = 101
+    S = 13
+    radii = [R*S/(S+i) for i in range(1)]  # wat
+
+    print(f"radii : {radii}")
+    circles = build(radii)
     print(f"circles : {circles}")
+    
+    filename = "output/img"
     with open(f"{filename}.json", 'w') as f:
         data = {
             "cage": cage, 
