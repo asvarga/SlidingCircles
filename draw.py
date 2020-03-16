@@ -18,10 +18,21 @@ circles = [Circ.fromJson(c) for c in data['circles']]
 
 #### #### #### ####
 
-colors = [(51, 24, 50), (216, 30, 91), (240, 84, 79), (198, 216, 211), (253, 240, 213)]
-colors = [[c/256 for c in color]+[0.5] for color in colors]
+def rgba(r, g, b, a=1): return [r/256, g/256, b/256, a]
+colors = [
+    rgba(66, 129, 164),
+    rgba(125, 130, 184, 0.25),
+    rgba(254, 147, 140),
+    rgba(230, 184, 156),
+    rgba(234, 210, 172)]
+# colors = [
+#     rgba(51, 24, 50, 1), 
+#     rgba(216, 30, 91, 1), 
+#     rgba(240, 84, 79, 1), 
+#     rgba(198, 216, 211, 1), 
+#     rgba(253, 240, 213, 1)]
 
-surf = giz.Surface(width=cage, height=cage, bg_color=colors[2]) # in pixels
+surf = giz.Surface(width=cage, height=cage, bg_color=colors[4]) # in pixels
 
 def dcirc(c, fill=None): 
     fill = fill or colors[c.s or 0]

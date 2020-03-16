@@ -16,9 +16,12 @@ def gt(x, y): return x > y and ne(x, y)
 def ge(x, y): return x > y or eq(x, y)
 def lt(x, y): return x < y and ne(x, y)
 def le(x, y): return x < y or eq(x, y)
+def zero(x): return eq(x, 0)
+def one(x): return eq(x, 1)
 def sq(x): return x*x
 def d2(p1, p2): return (p1-p2).mag2()
 def rnd(x): return round(x*1000)/1000
+def overlap(c1, c2): return lt(d2(c1.p, c2.p), sq(c1.r + c2.r))
 
 class Pt:
     def __init__(self, x, y):
@@ -30,7 +33,7 @@ class Pt:
     def __add__(self, other): return Pt(self.x+other.x, self.y+other.y)
     def __sub__(self, other): return Pt(self.x-other.x, self.y-other.y)
     def __mul__(self, other): return Pt(self.x*other, self.y*other)
-    def __div__(self, other): return Pt(self.x/other, self.y/other)
+    def __truediv__(self, other): return Pt(self.x/other, self.y/other)
     def __repr__(self): return f"p({rnd(self.x)}, {rnd(self.y)})"
     def toJson(self): return {"x": self.x, "y": self.y}
     @classmethod
@@ -49,6 +52,7 @@ class Circ:
         ret = {"p": self.p.toJson(), "r": self.r}
         if self.s: ret["s"] = self.s
         return ret
+    def __hash__(self): return hash((self.p.x, self.p.y, self.r))
     @classmethod
     def fromJson(cls, js): return cls(Pt.fromJson(js['p']), js['r'], js.get('s'))
 WALLS = N, E, S, W = "NESW"
@@ -58,60 +62,11 @@ class Region:
         self.anchors = anchors  # anchors this is touching (at least 3, going CW)
     def __eq__(self, other): return self.c == other.c
     def __repr__(self): return f"r({self.c}, {self.anchors})"
+    def __hash__(self): return hash(self.c)    # only use circle
+class Solution(Exception):
+    def __init__(self, value=None): self.value = value
 
 #### #### #### ####
-
-def placeCircle(r, circles):
-    places = []
-    
-    # touching 2 walls
-    places += [Pt(r,r), Pt(r, cage-r), Pt(cage-r, r), Pt(cage-r, cage-r)]
-    # places += [Pt(r,r)]
-    
-    for (i1, c1) in enumerate(circles):
-        c1 = circles[i1]
-        # touching wall and circle
-        side = touchWC(c1.p.x, c1.r, r) 
-        if (side > -1): 
-            places.append(Pt(r, c1.p.y+side))
-            places.append(Pt(r, c1.p.y-side))
-        side = touchWC(cage-c1.p.x, c1.r, r)
-        if (side > -1): 
-            places.append(Pt(cage-r, c1.p.y+side))
-            places.append(Pt(cage-r, c1.p.y-side))
-        side = touchWC(c1.p.y, c1.r, r) 
-        if (side > -1): 
-            places.append(Pt(c1.p.x+side, r))
-            places.append(Pt(c1.p.x-side, r))
-        side = touchWC(cage-c1.p.y, c1.r, r)
-        if (side > -1): 
-            places.append(Pt(c1.p.x+side, cage-r))
-            places.append(Pt(c1.p.x-side, cage-r))
-        
-        for c2 in circles[i1+1:]:
-            e, h = touchCC(c1, c2, r)
-            if (e > -1):
-                angle = atan2(c2.p.y-c1.p.y, c2.p.x-c1.p.x)
-                m = Pt(c1.p.x+e*cos(angle), c1.p.y+e*sin(angle))
-                places.append(Pt(m.x+h*sin(angle), m.y-h*cos(angle)))
-                places.append(Pt(m.x-h*sin(angle), m.y+h*cos(angle)))
-    
-    def legal(p):
-        # check walls
-        if (lt(p.x, r) or gt(p.x, cage-r) or lt(p.y, r) or gt(p.y, cage-r)): return False
-        for c in circles:
-            # check circles
-            if (lt(d2(c.p, p), sq(c.r + r))): return False
-        return True
-        
-    places = list(filter(legal, places))
-    
-    # TODO: remove duplicates
-    
-    # return len(places) ? places[0] : Pt(0, 0)
-    # return len(places) ? places[len(places)-1] : Pt(0, 0)
-    return random.choice(places) if places else Pt(0, 0)
-
 
 def touchCC(c1, c2, r):
     d_2 = d2(c1.p, c2.p)
@@ -128,8 +83,8 @@ def touchCC(c1, c2, r):
     angle = atan2(c2.p.y-c1.p.y, c2.p.x-c1.p.x) # TODO: avoid angles
     m = Pt(c1.p.x+e*cos(angle), c1.p.y+e*sin(angle))
     return Circ(Pt(m.x-h*sin(angle), m.y+h*cos(angle)), r)
-def touchCW(a1, a2, r):
-    c, w, q = a1, a2, 1
+def touchCW(c, w, r):
+    q = 1
     if isinstance(w, Circ): c, w, q = w, c, -1
     def helper(d):
         if (lt(c.r+2*r, d)): return -1  # can't reach wall
@@ -147,7 +102,15 @@ def touchCW(a1, a2, r):
     if w == W:
         side = helper(c.p.x)
         if (side > -1): return Circ(Pt(r, c.p.y-side*q), r)
-def touchWW(a1, a2, r): print("touchWW")
+def touchWW(w1, w2, r): 
+    if set([w1, w2]) == set([W, N]):
+        return Circ(Pt(r, r), r)
+    elif set([w1, w2]) == set([E, S]):
+        return Circ(Pt(cage-r, cage-r), r)
+    elif set([w1, w2]) == set([N, E]):
+        return Circ(Pt(cage-r, r), r)
+    elif set([w1, w2]) == set([S, W]):
+        return Circ(Pt(r, cage-r), r)
 def touch2(a1, a2, r):
     case = isinstance(a1, Circ) + isinstance(a2, Circ)
     if case == 0: return touchWW(a1, a2, r) 
@@ -161,6 +124,7 @@ def touchCCC(c1, c2, c3):
     K_b = -c1.r**2+c3.r**2+c1.p.x**2-c3.p.x**2+c1.p.y**2-c3.p.y**2
     # Find constants of [x=A_0+A_1*r, y=B_0+B_1*r]
     D = c1.p.x*(c2.p.y-c3.p.y)+c2.p.x*(c3.p.y-c1.p.y)+c3.p.x*(c1.p.y-c2.p.y)
+    if zero(D): return None
     A_0 = (K_a*(c1.p.y-c3.p.y)+K_b*(c2.p.y-c1.p.y))/(2*D)
     B_0 = -(K_a*(c1.p.x-c3.p.x)+K_b*(c2.p.x-c1.p.x))/(2*D)
     A_1 = -(c1.r*(c2.p.y-c3.p.y)+c2.r*(c3.p.y-c1.p.y)+c3.r*(c1.p.y-c2.p.y))/D
@@ -240,9 +204,6 @@ def touchCWW(c, w1, w2):
     elif set([w1, w2]) == set([S, W]):
         r = helper(Circ(Pt(cage-c.p.y, c.p.x), c.r), w1==S)
         return Circ(Pt(r, cage-r), r)
-
-
-    print("touchCWW")
 def touchWWW(c1, c2, c3): return Circ(Pt(cage/2, cage/2), cage/2)
 def touch3(a1, a2, a3):
     case = isinstance(a1, Circ) + isinstance(a2, Circ) + isinstance(a3, Circ)
@@ -251,104 +212,75 @@ def touch3(a1, a2, a3):
     elif case == 2: return touchCCW(a1, a2, a3)
     else: return touchCCC(a1, a2, a3)
 
-def build():
-    circles = []
-    R = 101
-    S = 13
+#### #### #### ####
+
+ONESHOT = 0
+SEARCH = 1
+EXHAUST = 2
+
+def build(radii=None):
+    radii = None or [cage/6]*10
+    circles = set()
+    regions = set()
+
+    def legal(c):
+        if not c: return False
+        # check walls
+        if lt(c.p.x, c.r) or gt(c.p.x, cage-c.r) or lt(c.p.y, c.r) or gt(c.p.y, cage-c.r): return False
+        for c2 in circles:
+            # check circles
+            if overlap(c, c2): return False
+        return True
+
+    c = Circ(Pt(cage/2, cage/2), cage/2)
+    reg = Region(c, WALLS)  # central region touching all 4 walls
+    regions.add(reg)
+
+    def helper(mode=SEARCH):
+        # raise Solution
+        if not radii: raise Solution # found! poor man's continuation
+        r = radii.pop()
+        for reg in list(regions): # copied
+            if eq(r, reg.c.r): circles.add(reg.c)
+            if lt(r, reg.c.r):
+                L = len(reg.anchors)
+                for i in range(L):
+                    a1 = reg.anchors[i]
+                    a2 = reg.anchors[(i+1)%L]
+                    c = touch2(a1, a2, r)
+                    if legal(c):
+                        circles.add(c)
+                        addRegs = set()
+                        for j in range(L):
+                            b1 = reg.anchors[j]
+                            b2 = reg.anchors[(j+1)%L]
+                            c2 = touch3(b1, b2, c)
+                            if legal(c2): addRegs.add(Region(c2, [b1, b2, c]))
+                        regions.update(addRegs)
+                        helper(mode)
+                        # if mode==ONESHOT: raise Solution
+                        regions.difference_update(addRegs)
+                        circles.remove(c)
+                # if mode==ONESHOT: raise Solution
+        if mode==ONESHOT: raise Solution
+        radii.append(r)
+
+    try: helper(ONESHOT)
+    except Solution:  # found!
+        # return [r.c.sets(3) for r in regions] + [c.sets(0) for c in circles]
+        pass
+    # except ZeroDivisionError: pass
+    return [r.c.sets(1) for r in regions] + [c.sets(0) for c in circles]
     
-    circles.append(Circ(Pt(cage/2, cage/2), cage/4))
+    # return []
     
-    for i in range(400):
-        r = R*S/(S+i)
-        # r = i==0 ? 20*(1+sqrt(1/2))/(1-sqrt(1/2)) : 20
-        # r = 17
-        p = placeCircle(r, circles) 
-        if (eq(p.x, 0)): break
-        c = Circ(p, r)
-        circles.append(c)
-    return circles
-
-def build2():
-    circles = []
-    regions = []
-
-    def xy(): return random.random()*cage#/2+cage/4
-    def r1(): return random.random()*cage/12+cage/12
-    def r2(): return cage/2-random.random()*cage/12
-    def c(): return Circ(Pt(xy(), xy()), r1())
-    # circles.append(c())
-    # circles.append(c())
-    # circles.append(c())
-
-    SW = Circ(Pt(0, cage), r2())
-    NW = Circ(Pt(0, 0), r2())
-    NE = Circ(Pt(cage, 0), r2())
-    SE = Circ(Pt(cage, cage), r2())
-
-    c1 = Circ(Pt(cage*0.75, cage*0.8), cage*0.2)
-    c2 = Circ(Pt(cage*0.25, cage*0.2), cage*0.1)
-    # circles += [SW, NW, NE]
-    # anchors = [SW, NW, NE]
-    # circles += [SE, SW]#, NW, NE]
-    # anchors = [SE, SW, N]
-    circles += [c1, c2]
-    anchors = [c1, c2, N]
-
-    # c = touch3(*anchors)
-    # print(f"c : {c}")
-    # if c:
-    #     reg = Region(c, anchors)
-    #     circles.append(c.sets(3))
-    
-    circles.append(touch3(N, E, S).sets(1))
-
-    circles.append(touch3(c1, c2, N).sets(3))
-    circles.append(touch3(c2, c1, S).sets(3))
-    circles.append(touch3(c2, c1, E).sets(3))
-    circles.append(touch3(c1, c2, W).sets(3))
-
-    circles.append(touch3(c2, W, N).sets(2))
-    circles.append(touch3(c2, E, S).sets(2))
-    circles.append(touch3(c2, N, E).sets(2))
-    circles.append(touch3(c2, S, W).sets(2))
-
-
-        # r = r1()
-        # print(f"r : {r}")
-
-        # if eq(r, reg.c.r): circles.append(reg.c)
-        # if lt(r, reg.c.r):
-        #     L = len(reg.anchors)
-        #     for i in range(L):
-        #         a1 = reg.anchors[i]
-        #         a2 = reg.anchors[(i+1)%L]
-        #         c = touch2(a1, a2, r)
-        #         print(f"c : {c}")
-        #         if c: circles.append(c.sets(4))
-
-
-    # circles.append(Circ(Pt(0, 0), 100, 2))
-
-    # regions.append(Region(Circ(Pt(cage/2, cage/2), cage/2), WALLS))
-    # reg = regions[0]
-    # r = r()
-    # if eq(r, reg.c.r): circles.append(reg.c)
-    # if lt(r, reg.c.r):
-    #     L = len(reg.anchors)
-    #     for i in range(L):
-    #         a1 = reg.anchors[i]
-    #         a2 = reg.anchors[(i+1)%L]
-    #         print(f"a1 : {a1}")
-    #         print(f"a2 : {a2}")
-
-    return circles
 
 
 #### #### #### ####
 
 if __name__ == "__main__":
     filename = "output/img"
-    circles = build2()
+    circles = build()
     print(f"circles : {circles}")
     with open(f"{filename}.json", 'w') as f:
         data = {
