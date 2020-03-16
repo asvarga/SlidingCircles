@@ -235,48 +235,56 @@ def build(radii=None):
             # check circles
             if overlap(c, c2): return False
         return True
-    def addReg(reg):
-        if reg.c in regions:
-            anchors = list(set(reg.anchors)|set(regions[reg.c].anchors))
+    def addReg(reg, d):
+        if reg.c in d:
+            anchors = list(set(reg.anchors)|set(d[reg.c].anchors))
             anchors.sort(key=(lambda a: angleTo(reg.c, a)))
-            regions[reg.c] = Region(reg.c, anchors)
+            d[reg.c] = Region(reg.c, anchors)
         else:
-            regions[reg.c] = reg       
-    def remReg(reg):
-        del regions[reg.c]
+            d[reg.c] = reg       
+    def remReg(reg, d):
+        del d[reg.c]
 
     c = Circ(Pt(cage/2, cage/2), cage/2)
     reg = Region(c, WALLS)  # central region touching all 4 walls
-    addReg(reg)
+    addReg(reg, regions)
 
     def helper(fuel=None):
         # raise Solution
         if not radii: raise Solution # found! poor man's continuation
         r = radii.pop()
-        options = set()
+        options = {} # Circ |-> Region
         for reg in regions.values():
-            if eq(r, reg.c.r): options.add(reg.c)
+            if eq(r, reg.c.r): addReg(reg, options)
             if lt(r, reg.c.r):
                 L = len(reg.anchors)
                 for i in range(L):
                     a1 = reg.anchors[i]
                     a2 = reg.anchors[(i+1)%L]
                     c = touch2(a1, a2, r)
-                    if legal(c): options.add(c)
-        for c in options:
+                    if legal(c): addReg(Region(c, [a1, a2]), options)
+        for c, opt in options.items():
             regCopy = copy(regions)
+            L = len(opt.anchors)
+            for i in range(L):
+                a1 = opt.anchors[i]
+                a2 = opt.anchors[(i+1)%L]
+                c2 = touch3(a1, a2, c) # why don't we need the other order?
+                if legal(c2): addReg(Region(c2, [a1, a2, c]), regions) 
+                c2 = touch3(a2, a1, c) # why don't we need the other order?
+                if legal(c2): addReg(Region(c2, [a2, a1, c]), regions)            
             for reg in regCopy.values():
                 if overlap(c, reg.c):
-                    remReg(reg)
+                    remReg(reg, regions)
                     L = len(reg.anchors)
                     for i in range(L):
                         a1 = reg.anchors[i]
                         a2 = reg.anchors[(i+1)%L]
                         c2 = touch3(a1, a2, c)
-                        if legal(c2): addReg(Region(c2, [a1, a2, c]))
+                        if legal(c2): addReg(Region(c2, [a1, a2, c]), regions)
             circles.add(c)
             helper(fuel)
-            # if maxFails: raise Solution
+            # if fuel: raise Solution
             circles.remove(c)
             regions.clear()
             regions.update(regCopy)
@@ -290,7 +298,7 @@ def build(radii=None):
     try: helper([1])
     except Solution: pass # found!
     # except ZeroDivisionError: pass
-    return [r.c.sets(1) for r in regions.values()] + [c.sets(0) for c in circles]
+    return [c.sets(0) for c in circles] + [r.c.sets(1) for r in regions.values()]
     
 
 
@@ -298,17 +306,16 @@ def build(radii=None):
 
 if __name__ == "__main__":
 
+    # radii = [cage/6]*1
     # radii = [cage/10]*25
-    # radii = [cage/12]*25        # oops gotta do outer circles
+    # radii = [cage/14]*50       # oops gotta do outer circles
     # radii = [sqrt(i)*(cage/18.5901) for i in range(1,14) if i != 2]   # 89/91 points
     # random.shuffle(radii)
-    R = 101
-    S = 13
-    radii = [R*S/(S+i) for i in range(1)]  # wat
+    radii = (lambda r, s, c: [r*s/(s+i) for i in range(c, 0, -1)])(117, 13, 1000)
 
-    print(f"radii : {radii}")
+    # print(f"radii : {radii}")
     circles = build(radii)
-    print(f"circles : {circles}")
+    # print(f"circles : {circles}")
     
     filename = "output/img"
     with open(f"{filename}.json", 'w') as f:
