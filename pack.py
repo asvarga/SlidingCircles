@@ -23,6 +23,10 @@ def sq(x): return x*x
 def d2(p1, p2): return (p1-p2).mag2()
 def rnd(x, prec=TOL): return round(x*prec)/prec
 def overlap(c1, c2): return lt(d2(c1.p, c2.p), sq(c1.r + c2.r))
+def spop(s): 
+    for x in s: 
+        s.remove(x)
+        return x
 
 class Pt:
     def __init__(self, x, y):
@@ -227,6 +231,7 @@ def build(radii=None):
     radii = radii or []
     circles = set()
     regions = {}    # Circ |-> Region
+    # overlaps = {}   # Region |-> set<Region>
 
     def legal(c):
         if not c: return False
@@ -242,9 +247,17 @@ def build(radii=None):
             anchors.sort(key=(lambda a: angleTo(reg.c, a)))
             d[reg.c] = Region(reg.c, anchors)
         else:
-            d[reg.c] = reg       
+            d[reg.c] = reg  
     def remReg(reg, d):
         del d[reg.c]
+
+    # def getOverlaps(c, r):
+    #     ret = set()
+    #     front = set([r])
+    #     while front:
+    #         r = spop(front)
+    #         rs = overlaps.get(r, [])
+    #         front.update(rs)
 
     c = Circ(Pt(cage/2, cage/2), cage/2)
     reg = Region(c, WALLS)  # central region touching all 4 walls
@@ -274,8 +287,6 @@ def build(radii=None):
                 a2 = opt.anchors[(i+1)%L]
                 c2 = touch3(a1, a2, c) # why don't we need the other order?
                 if legal(c2): addReg(Region(c2, [a1, a2, c]), regions) 
-                # c2 = touch3(a2, a1, c) # why don't we need the other order?
-                # if legal(c2): addReg(Region(c2, [a2, a1, c]), regions)            
             for reg in regCopy.values():
                 if overlap(c, reg.c):
                     remReg(reg, regions)
@@ -298,7 +309,7 @@ def build(radii=None):
             if not fuel[0]: raise Solution
         radii.append(r)
 
-    try: helper([1])
+    try: helper()#[1])
     except Solution: pass # found!
     # except ZeroDivisionError: pass
 
@@ -311,11 +322,16 @@ def build(radii=None):
 if __name__ == "__main__":
 
     # radii = [cage/6]*1
+    # radii = [cage/8]*13
+    # radii = [cage/(2+sqrt(2)+sqrt(6))]*8
+    # radii = [cage/6.7471]*10
+    # radii = [cage/(4+sqrt(2)+sqrt(6))]*15
+    radii = [cage/(6+sqrt(2)+sqrt(6))]*24
     # radii = [cage/10]*25
     # radii = [cage/14]*50       # oops gotta do outer circles
     # radii = [sqrt(i)*(cage/18.5901) for i in range(1,14) if i != 2]   # 89/91 points
     # random.shuffle(radii)
-    radii = (lambda r, s, c: [r*s/(s+i) for i in range(c, 0, -1)])(117, 13, 1000)
+    # radii = (lambda r, s, c: [r*s/(s+i) for i in range(c, 0, -1)])(117, 13, 1000)
     # radii = [cage/4]*2+[cage/18]*2
     # radii = [cage/6]*4+[cage/26]*3
     # radii.reverse()

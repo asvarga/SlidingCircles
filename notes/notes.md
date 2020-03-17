@@ -2,17 +2,32 @@
 
 ## TODO
 
-- reproduce original images but faster
-- solve 13 puzzle (currently 89/91)
-- from some solution, find all reachable solutions
-    - make a sliding circle puzzle :)
+- what to do about solutions that violate our hypothesis like th 11 circles?
+    - does this only happen in stuck packings?
 
-- perfffff
+- from some solution, find all reachable solutions
+    - for mover in circles
+        - if locked in place by touching anchors: continue
+        - for anchor1 in touching anchors (just the 2 furthest apart)
+            - A = anchors s.t. mover could touch them and anchor1
+            - B = all legal points touching anchor1 and some anchor2 ∈ A
+            - sort A+B+mover by angle from anchor1
+            - move mover to either side of the obstacle to its left/right
+        + OR
+        - find all positions only moving this circle by tracing around perimeter until back where started
+            - use above technique but only use 1 left/right-most anchor
+
+- mod over same circle moving multiple times
+
+- perf
+    - find overlaps faster
+        - kd-trees?
+        - a tangency graph on the circles/regions?
+    - minimize copying
+- solve 13 puzzle (currently 89/91)
 
 ## FIX
 
-- something is wrong with restoring the copied regions
-- use outer touches (ex: with small circles in a corner)
 
 ## OLD CODE
 

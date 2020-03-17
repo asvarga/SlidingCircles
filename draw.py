@@ -21,7 +21,7 @@ circles = [Circ.fromJson(c) for c in data['circles']]
 def rgba(r, g, b, a=1): return [r/256, g/256, b/256, a]
 colors = [
     rgba(66, 129, 164),
-    rgba(125, 130, 184),#, 0.25),
+    rgba(125, 130, 184, 0.25),
     rgba(254, 147, 140),
     rgba(230, 184, 156),
     rgba(234, 210, 172)]
